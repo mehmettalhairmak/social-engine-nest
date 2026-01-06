@@ -1,0 +1,357 @@
+{
+  "info": {
+    "name": "Social Engine API",
+    "description": "High-performance social network backend - Like interactions with idempotency",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "postId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Posts",
+      "item": [
+        {
+          "name": "Get Post",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response has post data', function () {",
+                  "    const jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('id');",
+                  "    pm.expect(jsonData).to.have.property('content');",
+                  "    pm.expect(jsonData).to.have.property('likeCount');",
+                  "});",
+                  "",
+                  "// Save postId for next requests",
+                  "const jsonData = pm.response.json();",
+                  "pm.collectionVariables.set('postId', jsonData.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/posts/{{postId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "posts", "{{postId}}"]
+            },
+            "description": "Retrieve a post with its like count.\n\nPerformance: O(1) - Single index lookup, no COUNT(*), no JOIN"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Interactions",
+      "item": [
+        {
+          "name": "Like Post (User 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Like was successful', function () {",
+                  "    const jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.success).to.be.true;",
+                  "    pm.expect(jsonData).to.have.property('likeCount');",
+                  "    pm.expect(jsonData).to.have.property('message');",
+                  "});",
+                  "",
+                  "pm.test('Response indicates new like', function () {",
+                  "    const jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.message).to.include('liked successfully');",
+                  "    pm.expect(jsonData.alreadyLiked).to.be.false;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"11111111-1111-1111-1111-111111111111\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/posts/{{postId}}/like",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "posts", "{{postId}}", "like"]
+            },
+            "description": "Like a post (idempotent operation).\n\nConcurrency: Atomic increment prevents race conditions.\nIdempotency: UNIQUE constraint prevents duplicate likes."
+          },
+          "response": []
+        },
+        {
+          "name": "Like Post (User 2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Like count increased', function () {",
+                  "    const jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.likeCount).to.be.at.least(2);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"22222222-2222-2222-2222-222222222222\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/posts/{{postId}}/like",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "posts", "{{postId}}", "like"]
+            },
+            "description": "Second user likes the same post. Like count should increment."
+          },
+          "response": []
+        },
+        {
+          "name": "Like Post (Duplicate - User 1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 (idempotent)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response indicates already liked', function () {",
+                  "    const jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.success).to.be.true;",
+                  "    pm.expect(jsonData.message).to.include('already liked');",
+                  "    pm.expect(jsonData.alreadyLiked).to.be.true;",
+                  "});",
+                  "",
+                  "pm.test('Like count did not increase', function () {",
+                  "    const jsonData = pm.response.json();",
+                  "    // Count should still be 2, not 3",
+                  "    pm.expect(jsonData.likeCount).to.equal(2);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"11111111-1111-1111-1111-111111111111\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/posts/{{postId}}/like",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "posts", "{{postId}}", "like"]
+            },
+            "description": "User 1 tries to like again (duplicate).\n\nExpected: Returns 200 OK with 'already liked' message.\nLike count should NOT increase (idempotent)."
+          },
+          "response": []
+        },
+        {
+          "name": "Like Post (User 3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Like count is now 3', function () {",
+                  "    const jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.likeCount).to.equal(3);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"33333333-3333-3333-3333-333333333333\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/posts/{{postId}}/like",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "posts", "{{postId}}", "like"]
+            },
+            "description": "Third user likes the post. Count should be 3."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Validation Tests",
+      "item": [
+        {
+          "name": "Like Post (Missing userId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 400 (Bad Request)', function () {",
+                  "    pm.response.to.have.status(400);",
+                  "});",
+                  "",
+                  "pm.test('Error message indicates validation failure', function () {",
+                  "    const jsonData = pm.response.json();",
+                  "    pm.expect(jsonData).to.have.property('message');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/posts/{{postId}}/like",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "posts", "{{postId}}", "like"]
+            },
+            "description": "Test validation: Missing userId should return 400"
+          },
+          "response": []
+        },
+        {
+          "name": "Get Post (Not Found)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 404 (Not Found)', function () {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/v1/posts/00000000-0000-0000-0000-000000000000",
+              "host": ["{{baseUrl}}"],
+              "path": ["v1", "posts", "00000000-0000-0000-0000-000000000000"]
+            },
+            "description": "Test error handling: Non-existent post should return 404"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Get Post (After Likes)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Final like count is correct', function () {",
+              "    const jsonData = pm.response.json();",
+              "    pm.expect(jsonData.likeCount).to.equal(3);",
+              "});",
+              "",
+              "console.log('✅ Test Flow Complete!');",
+              "console.log('Final Post State:', pm.response.json());"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/v1/posts/{{postId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["v1", "posts", "{{postId}}"]
+        },
+        "description": "Verify final state after all interactions.\n\nExpected: likeCount = 3 (User 1, User 2, User 3)\nUser 1's duplicate like should not have increased the count."
+      },
+      "response": []
+    }
+  ]
+}
